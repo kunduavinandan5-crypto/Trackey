@@ -1670,7 +1670,7 @@ function SpendlyMobileHome({
       <div className="flex items-center justify-between pt-1 px-0.5">
         <h2 className="text-base font-bold text-[#f1f5f3] tracking-tight">Transactions</h2>
         <Link
-          href="/services"
+          href="/expenses"
           data-testid="link-spendly-see-all"
           className="inline-flex items-center gap-1 text-xs font-bold text-[#fbbf24] hover:text-[#fde68a] transition"
         >
