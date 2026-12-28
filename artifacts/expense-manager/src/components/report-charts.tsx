@@ -436,7 +436,7 @@ export function ReportCharts({
               <BarChart data={weeklyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: '#9ca3af', fontSize: 10, fontWeight: 700 }} />
                 <YAxis tickLine={false} axisLine={false} tick={{ fill: '#6b7280', fontSize: 9 }} tickFormatter={(val) => `₹${val}`} />
-                <Tooltip content={<CustomWeeklyTooltip />} />
+                <Tooltip content={<CustomWeeklyTooltip />} cursor={false} />
                 <Bar dataKey="amount" radius={[8, 8, 0, 0]} fill="#fbbf24" />
               </BarChart>
             </ResponsiveContainer>
