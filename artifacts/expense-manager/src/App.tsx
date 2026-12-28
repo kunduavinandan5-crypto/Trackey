@@ -69,6 +69,8 @@ import {
 import { RealisticSwitch } from '@/components/evil-buttons/realistic-switch';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import LoginPage from '@/pages/login';
+import SharedReceiptPage from '@/pages/shared-receipt';
+import { getSharedImage } from '@/lib/receipt-share';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { ReportCharts } from '@/components/report-charts';
@@ -579,6 +581,7 @@ function useFinance() {
         if (!ok) console.warn('[Supabase] Failed to save expense to database:', newExpense.id);
       });
     }
+    return newExpense.id;
   };
 
   const updateExpense = (id: string, changes: Omit<Expense, 'id'>) => {
@@ -4737,6 +4740,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/settings': 'Settings',
   '/services': 'Services',
   '/signup': 'Create Account',
+  '/share-receipt': 'Shared Receipt',
 };
 
 // ─── Finance Services Page with 4 Tables ─────────────────────────────────────
@@ -6544,7 +6548,7 @@ function ServicesPage() {
 
 function Router() {
   const { user, loading } = useAuth();
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const finance = useFinance();
   const { theme, toggleTheme } = useTheme();
 
@@ -6577,6 +6581,14 @@ function Router() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
+
+  // A receipt shared while signed out is picked up after signing in.
+  useEffect(() => {
+    if (!user?.id) return;
+    getSharedImage().then((image) => {
+      if (image) setLocation('/share-receipt', { replace: true });
+    });
+  }, [user?.id]);
 
   useEffect(() => {
     const path = !user ? '/login' : location.startsWith('/add-expense/') ? '/edit-expense' : location;
@@ -6628,6 +6640,7 @@ function Router() {
           <Route path="/add-expense/:id"><ExpenseFormPage finance={finance} /></Route>
           <Route path="/add-expense"><ExpenseFormPage finance={finance} /></Route>
           <Route path="/summary"><SummaryPage finance={finance} /></Route>
+          <Route path="/share-receipt"><SharedReceiptPage finance={finance} /></Route>
           <Route path="/services/:subpage"><ServicesPage /></Route>
           <Route path="/services"><ServicesPage /></Route>
           <Route path="/settings"><SettingsPage finance={finance} theme={theme} toggleTheme={toggleTheme} /></Route>

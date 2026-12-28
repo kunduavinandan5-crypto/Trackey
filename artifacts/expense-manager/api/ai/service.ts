@@ -25,21 +25,21 @@ import type {
 } from './types.js';
 
 // Configuration comes from server env vars only (no hardcoded project URL/keys).
-const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
+export const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
 // Public anon key only. NEVER use a service-role key here: calls must run as the user so RLS applies.
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+export const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const IP_RATE_LIMIT = 60; // requests per window per IP (pre-auth, blocks token-guessing/floods)
 const IP_BUCKET_MAX = 5000;
 const ipBuckets = new Map<string, number[]>();
 
-function clientIp(request: Request): string {
+export function clientIp(request: Request): string {
   const fwd = request.headers.get('x-forwarded-for') || '';
   return fwd.split(',')[0].trim() || request.headers.get('x-real-ip') || 'unknown';
 }
 
-function ipLimited(ip: string): boolean {
+export function ipLimited(ip: string): boolean {
   const now = Date.now();
   const hits = (ipBuckets.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
   hits.push(now);
@@ -52,7 +52,7 @@ function ipLimited(ip: string): boolean {
 }
 
 /** Structured security/audit log (no tokens, no message content, obfuscated identifiers). */
-function audit(event: string, request: Request, extra: Record<string, unknown> = {}) {
+export function audit(event: string, request: Request, extra: Record<string, unknown> = {}) {
   const ip = clientIp(request);
   const maskedIp = ip.includes(':') ? ip.split(':').slice(0, 3).join(':') + ':*' : ip.split('.').slice(0, 3).join('.') + '.*';
   console.warn(
@@ -162,7 +162,7 @@ function cacheStore(userId: string, fingerprint: string, provider: Provider, tok
   if (bucket.entries.length > CACHE_MAX_PER_USER) bucket.entries.shift();
 }
 
-function json(body: unknown, status = 200): Response {
+export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -182,7 +182,7 @@ export function defaultProvider(available: Provider[]): Provider | null {
   return available[0] ?? null;
 }
 
-function rateLimited(userId: string): boolean {
+export function rateLimited(userId: string): boolean {
   const now = Date.now();
   const hits = (rateBuckets.get(userId) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
   if (hits.length >= RATE_LIMIT) {
@@ -197,7 +197,7 @@ function rateLimited(userId: string): boolean {
 // ---------------------------------------------------------------------------
 // Supabase access (always with the caller's own token => RLS applies)
 // ---------------------------------------------------------------------------
-async function verifyUser(token: string): Promise<{ id: string } | null> {
+export async function verifyUser(token: string): Promise<{ id: string } | null> {
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },

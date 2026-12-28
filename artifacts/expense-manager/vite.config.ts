@@ -45,7 +45,7 @@ function seo(siteUrl: string | undefined): Plugin {
   };
 }
 
-// Serves api/chat.ts under `vite dev` / `vite preview` (Vercel serves it in production).
+// Serves the api/ functions under `vite dev` (Vercel serves them in production).
 function localApi(env: Record<string, string>): Plugin {
   // Make server-only keys from .env available to the handler as process.env.*
   for (const key of ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'AI_PROVIDER', 'GEMINI_MODEL', 'ANTHROPIC_MODEL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY']) {
@@ -54,7 +54,7 @@ function localApi(env: Record<string, string>): Plugin {
   return {
     name: 'spendly-local-api',
     configureServer(server) {
-      server.middlewares.use('/api/chat', async (req, res) => {
+      for (const name of ['chat', 'receipt']) server.middlewares.use(`/api/${name}`, async (req, res) => {
         try {
           const chunks: Buffer[] = [];
           for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -69,7 +69,7 @@ function localApi(env: Record<string, string>): Plugin {
             headers,
             body: method === 'GET' || method === 'HEAD' ? undefined : body,
           });
-          const mod = (await server.ssrLoadModule('/api/chat.ts')) as Record<string, (r: Request) => Promise<Response>>;
+          const mod = (await server.ssrLoadModule(`/api/${name}.ts`)) as Record<string, (r: Request) => Promise<Response>>;
           const handler = mod[method];
           const response = handler ? await handler(request) : new Response('Method Not Allowed', { status: 405 });
           res.statusCode = response.status;
@@ -124,6 +124,15 @@ export default defineConfig(({ mode }) => {
         orientation: 'portrait-primary',
         scope: '/',
         start_url: '/',
+        // Lists Spendly in the Android share sheet for payment receipt images.
+        share_target: {
+          action: '/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            files: [{ name: 'receipt', accept: ['image/jpeg', 'image/png', 'image/webp'] }],
+          },
+        },
         icons: [
           {
             src: '/pwa-192x192.png',
@@ -169,7 +178,7 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
-        importScripts: ['https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js'],
+        importScripts: ['/share-target-sw.js', 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js'],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
