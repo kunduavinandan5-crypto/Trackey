@@ -219,7 +219,7 @@ export default function LoginPage() {
 
         {/* Mobile Glass Card Form */}
         <div className="spendly-glass-card p-6 shadow-2xl">
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form key={mode} onSubmit={handleSubmit} className="space-y-3.5">
             {mode === 'signup' && (
               <div className="relative">
                 <UserIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#4ade80]/70" />
@@ -240,7 +240,8 @@ export default function LoginPage() {
               <Mail className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#4ade80]/70" />
               <input
                 type="email"
-                autoComplete="email"
+                name="email"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -257,6 +258,7 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
+                    name={mode === 'signup' ? 'new-password' : 'password'}
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
@@ -471,7 +473,7 @@ export default function LoginPage() {
           )}
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form key={mode} onSubmit={handleSubmit} className="mt-6 space-y-4">
             {mode === 'signup' && (
               <div>
                 <label className="block text-xs font-semibold text-muted-foreground">Full Name</label>
@@ -497,7 +499,8 @@ export default function LoginPage() {
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="email"
-                  autoComplete="email"
+                  name="email"
+                  autoComplete="username"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -530,6 +533,7 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
+                    name={mode === 'signup' ? 'new-password' : 'password'}
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"

@@ -139,16 +139,15 @@
   }
 
   .page-enter {
-    animation: page-enter .45s cubic-bezier(.22, 1, .36, 1) both;
+    animation: page-enter .22s cubic-bezier(.22, 1, .36, 1) backwards;
   }
 
   .rise-in {
-    animation: rise-in .48s cubic-bezier(.22, 1, .36, 1) both;
+    animation: rise-in .24s cubic-bezier(.22, 1, .36, 1) backwards;
   }
 
   .tab-pane-enter {
-    animation: tab-pane-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
-    will-change: transform, opacity, filter;
+    animation: tab-pane-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
   .tab-pill-pop {
@@ -156,23 +155,23 @@
   }
 
   .stagger-1 {
-    animation-delay: 60ms;
+    animation-delay: 20ms;
   }
 
   .stagger-2 {
-    animation-delay: 120ms;
+    animation-delay: 40ms;
   }
 
   .stagger-3 {
-    animation-delay: 180ms;
+    animation-delay: 60ms;
   }
 
   .stagger-4 {
-    animation-delay: 240ms;
+    animation-delay: 80ms;
   }
 
   .stagger-5 {
-    animation-delay: 300ms;
+    animation-delay: 100ms;
   }
 }
 
@@ -217,14 +216,12 @@
 @keyframes tab-pane-enter {
   0% {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
-    filter: blur(4px);
+    transform: translateY(8px) scale(0.99);
   }
 
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
-    filter: blur(0px);
   }
 }
 
@@ -2077,7 +2074,7 @@ body {
     background: rgba(16, 36, 26, 0.65);
     border: 1px solid rgba(134, 239, 172, 0.2);
     backdrop-filter: blur(16px);
-    transition: all 0.2s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
     box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.08);
   }
 
@@ -3163,4 +3160,41 @@ html:not(.dark) {
   outline: 1px solid transparent;
   -webkit-background-clip: padding-box;
   background-clip: padding-box;
+}
+
+/* Phones: live blur on scrolling content and the dock makes Android redraw
+   late (blank patches at the bottom of long lists). The surfaces behind these
+   are soft gradients, so they look the same without it. */
+@media (max-width: 639px) {
+  /* html:root outranks the light theme's "html:not(.dark) ..." rules */
+  html:root .spendly-sheet,
+  html:root .spendly-tx-card,
+  html:root .spendly-glass-card,
+  html:root .spendly-bottom-bar,
+  html:root .app-grain [class*="bg-card"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .spendly-mobile-glow {
+    filter: none;
+  }
+
+  /* Full-screen dot texture: barely visible, but an extra screen-sized layer */
+  .app-grain::after {
+    content: none;
+  }
+}
+
+/* Dark <-> light: one cross-fade (see useTheme in App.tsx) */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.3s;
+  animation-timing-function: ease;
 }

@@ -1,5 +1,5 @@
 import { type ChangeEvent, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import {
   Activity,
@@ -276,6 +276,9 @@ function loadStore(userId?: string | null): FinanceStore {
 }
 
 // Custom hook for theme management (defaults to luxurious dark black glass)
+// Counts theme switches, so a quick second tap isn't unfrozen by the first one.
+let themeSwitchCount = 0;
+
 function useTheme() {
   const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'dark';
@@ -294,8 +297,30 @@ function useTheme() {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
+  // Cross-fade the whole screen at once. Per-element transitions are frozen
+  // meanwhile, otherwise parts of the page change colour at different speeds.
   const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    const next = theme === 'dark' ? 'light' : 'dark';
+    const root = document.documentElement;
+    const apply = () => {
+      flushSync(() => setThemeState(next));
+      root.classList.toggle('dark', next === 'dark');
+    };
+    const switchId = ++themeSwitchCount;
+    const unfreeze = () => {
+      if (switchId === themeSwitchCount) root.classList.remove('theme-switching');
+    };
+    root.classList.add('theme-switching');
+
+    const canFade =
+      typeof document.startViewTransition === 'function' &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (canFade) {
+      document.startViewTransition(apply).finished.finally(unfreeze);
+    } else {
+      apply();
+      requestAnimationFrame(() => requestAnimationFrame(unfreeze));
+    }
   };
 
   return { theme, toggleTheme };
@@ -1996,7 +2021,7 @@ function HomePage({
               {categoryBreakdown.length ? (
                 <div className="mt-7 grid gap-x-10 gap-y-5 sm:grid-cols-2">
                   {categoryBreakdown.map((item, index) => (
-                    <div key={item.category} className="rise-in" style={{ animationDelay: `${index * 60}ms` }}>
+                    <div key={item.category} className="rise-in" style={{ animationDelay: `${index * 20}ms` }}>
                       <div className="mb-2 flex items-center justify-between text-sm">
                         <span className="flex items-center gap-2 font-semibold">
                           <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
@@ -2587,9 +2612,11 @@ function ExpensesPage({ finance }: { finance: ReturnType<typeof useFinance> }) {
 }
 
 function ConfirmDialog({ title, description, onClose, onConfirm }: { title: string; description: string; onClose: () => void; onConfirm: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/30 p-5 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl sm:p-7">
+  // Portaled to <body>: the animated .page-enter wrapper would otherwise trap
+  // this fixed overlay inside the page, underneath the nav and floating buttons.
+  return createPortal(
+    <div className="animate-fade-in fixed inset-0 z-[80] grid place-items-center bg-black/50 p-5 backdrop-blur-sm" role="dialog" aria-modal="true">
+      <div className="animate-scale-in w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl sm:p-7">
         <div className="grid h-11 w-11 place-items-center rounded-2xl bg-destructive/10 text-destructive">
           <Trash2 className="h-5 w-5" />
         </div>
@@ -2604,7 +2631,8 @@ function ConfirmDialog({ title, description, onClose, onConfirm }: { title: stri
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
