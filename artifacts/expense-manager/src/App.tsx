@@ -70,7 +70,7 @@ import { RealisticSwitch } from '@/components/evil-buttons/realistic-switch';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import LoginPage from '@/pages/login';
 import SharedReceiptPage from '@/pages/shared-receipt';
-import { getSharedImage } from '@/lib/receipt-share';
+import { hasNewSharedImage } from '@/lib/receipt-share';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { ReportCharts } from '@/components/report-charts';
@@ -6585,8 +6585,8 @@ function Router() {
   // A receipt shared while signed out is picked up after signing in.
   useEffect(() => {
     if (!user?.id) return;
-    getSharedImage().then((image) => {
-      if (image) setLocation('/share-receipt', { replace: true });
+    hasNewSharedImage().then((waiting) => {
+      if (waiting) setLocation('/share-receipt', { replace: true });
     });
   }, [user?.id]);
 

@@ -32,6 +32,11 @@
       OneSignalDeferred.push(async function(OneSignal) {
         await OneSignal.init({
           appId: "2688b385-8132-47ee-93bd-06261c8fe580",
+          // The app's own worker (sw.js) owns "/". Sharing that scope makes the two
+          // workers replace each other, which reloads the page over and over.
+          serviceWorkerOverrideForTypical: true,
+          serviceWorkerPath: "push/OneSignalSDKWorker.js",
+          serviceWorkerParam: { scope: "/push/" },
         });
       });
     </script>

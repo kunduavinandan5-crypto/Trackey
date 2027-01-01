@@ -22,6 +22,8 @@ import type { Provider } from './types.js';
 // Vercel rejects bodies over 4.5 MB; the app downscales well below this.
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_TOKENS = 2048;
+// Short enough for a stalled provider to fall back before the app gives up (45 s).
+const PROVIDER_TIMEOUT_MS = 12_000;
 const MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export type Receipt = {
@@ -59,6 +61,7 @@ async function askGemini(text: string, data: string, mimeType: string): Promise<
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY as string },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ inlineData: { mimeType, data } }, { text }] }],
@@ -74,6 +77,7 @@ async function askGemini(text: string, data: string, mimeType: string): Promise<
 async function askClaude(text: string, data: string, mimeType: string): Promise<string> {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': process.env.ANTHROPIC_API_KEY as string,

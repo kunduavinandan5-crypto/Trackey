@@ -1,7 +1,13 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { CheckCircle2, CircleAlert, RefreshCw } from 'lucide-react';
-import { clearSharedImage, getSharedImage, readReceipt, type Receipt } from '@/lib/receipt-share';
+import {
+  clearSharedImage,
+  getSharedImage,
+  markSharedImageOpened,
+  readReceipt,
+  type Receipt,
+} from '@/lib/receipt-share';
 
 type ExpenseFields = { amount: number; description: string; category: string; date: string; notes: string };
 
@@ -82,6 +88,8 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
   // The read takes a few seconds; always use the newest store when it returns.
   const financeRef = useRef(finance);
   financeRef.current = finance;
+  // Set once the user stops waiting, so a late result can't save a second copy.
+  const skipped = useRef(false);
 
   const review = (fields: ExpenseFields, reason: string, received = false) => {
     setAmount(fields.amount ? String(fields.amount) : '');
@@ -93,21 +101,23 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
   };
 
   useEffect(() => {
-    // Leaving the page (or the app locking) cancels, and the image stays queued.
+    // Leaving the page (or the app locking) cancels the read.
     let cancelled = false;
     let url = '';
     (async () => {
-      const image = await getSharedImage();
-      if (cancelled) return;
-      if (!image) {
-        setLocation('/', { replace: true });
-        return;
-      }
-      url = URL.createObjectURL(image);
-      setPreview(url);
       try {
-        const receipt = await readReceipt(image, financeRef.current.categories);
+        const image = await getSharedImage();
         if (cancelled) return;
+        if (!image) {
+          setLocation('/', { replace: true });
+          return;
+        }
+        await markSharedImageOpened();
+        if (cancelled) return;
+        url = URL.createObjectURL(image);
+        setPreview(url);
+        const receipt = await readReceipt(image, financeRef.current.categories);
+        if (cancelled || skipped.current) return;
         const fields = toFields(receipt, financeRef.current);
         const reason = reviewReason(receipt, fields, financeRef.current);
         if (reason) {
@@ -119,7 +129,7 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
         setView({ step: 'saved', id, fields: saved });
         await clearSharedImage();
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || skipped.current) return;
         const offline = !navigator.onLine;
         const message = err instanceof Error ? err.message : 'Could not read the receipt right now.';
         review(toFields(null, financeRef.current), offline ? "You're offline. Enter the details below." : message);
@@ -134,6 +144,11 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
   const leave = async (to: string) => {
     await clearSharedImage();
     setLocation(to, { replace: true });
+  };
+
+  const enterManually = () => {
+    skipped.current = true;
+    review(toFields(null, financeRef.current), 'Enter the details from your receipt below.');
   };
 
   const valid = Number(amount) > 0 && Number(amount) <= 1_000_000_000 && description.trim().length > 0 && !!date;
@@ -157,6 +172,12 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
         {preview && <img src={preview} alt="Shared receipt" className="max-h-64 rounded-2xl border border-border" />}
         <RefreshCw className="h-6 w-6 animate-spin text-accent" />
         <p role="status" className="text-sm font-semibold">Reading your receipt…</p>
+        <button type="button" className={secondaryClass} onClick={enterManually}>
+          Enter manually
+        </button>
+        <button type="button" className={secondaryClass} onClick={() => leave('/')}>
+          Cancel
+        </button>
       </div>,
     );
   }
