@@ -1,6 +1,6 @@
 /** Client side of "share a payment receipt to Spendly". */
-import { supabase } from '@/lib/supabase';
-import type { Receipt } from '../../api/ai/receipt';
+import { readImageText } from '@/lib/receipt-ocr';
+import { parseReceipt, type Receipt } from '@/lib/receipt-parse';
 
 export type { Receipt };
 
@@ -8,8 +8,8 @@ export type { Receipt };
 const CACHE = 'spendly-share-v1';
 const KEY = '/__shared-receipt';
 const OPENED = 'X-Opened';
-const MAX_EDGE = 1600;
-const TIMEOUT_MS = 45_000;
+// The first receipt also downloads the text reader, which is slow on mobile data.
+const TIMEOUT_MS = 90_000;
 
 export async function getSharedImage(): Promise<Blob | null> {
   if (!('caches' in window)) return null;
@@ -39,42 +39,18 @@ export async function clearSharedImage(): Promise<void> {
   if ('caches' in window) await (await caches.open(CACHE)).delete(KEY);
 }
 
-/** Downscale to a JPEG so large screenshots upload quickly. */
-async function toJpegBase64(blob: Blob): Promise<string> {
-  const bitmap = await createImageBitmap(blob);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Could not open the image.');
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-}
-
-/** Never leaves the caller waiting: the sign-in lookup and image decoding have no timeout of their own. */
+/** Never leaves the caller waiting. */
 export function readReceipt(image: Blob, categories: string[]): Promise<Receipt> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Reading took too long. Enter the details below.')), TIMEOUT_MS);
-    requestReceipt(image, categories)
-      .then(resolve, reject)
+    readImageText(image)
+      .then(
+        (text) => resolve(parseReceipt(text, categories)),
+        (err) => {
+          console.warn('[Share] Could not read the receipt:', err);
+          reject(new Error('Could not read the receipt. Enter the details below.'));
+        },
+      )
       .finally(() => clearTimeout(timer));
   });
-}
-
-async function requestReceipt(image: Blob, categories: string[]): Promise<Receipt> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error('Sign in with your account to read receipts automatically.');
-
-  const res = await fetch('/api/receipt', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ image: await toJpegBase64(image), mimeType: 'image/jpeg', categories }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const body = (await res.json().catch(() => ({}))) as { receipt?: Receipt; error?: string };
-  if (!res.ok || !body.receipt) throw new Error(body.error || 'Could not read the receipt right now.');
-  return body.receipt;
 }

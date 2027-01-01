@@ -50,6 +50,9 @@ Thumbs.db
 .cursor/rules/nx-rules.mdc
 .github/instructions/nx.instructions.md
 
+# Copied from node_modules at build time
+artifacts/expense-manager/public/ocr/
+
 # Local cache
 .cache/
 .local/

@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'wouter';
-import { CheckCircle2, CircleAlert, RefreshCw } from 'lucide-react';
+import { useLocation } from 'wouter';
+import { CircleAlert, RefreshCw } from 'lucide-react';
 import {
   clearSharedImage,
   getSharedImage,
@@ -14,15 +14,12 @@ type ExpenseFields = { amount: number; description: string; category: string; da
 type FinanceApi = {
   store: { expenses: (ExpenseFields & { id: string })[] };
   categories: string[];
-  addExpense: (expense: ExpenseFields) => string;
-  updateExpense: (id: string, changes: ExpenseFields) => void;
-  deleteExpense: (id: string) => void;
+  addExpense: (expense: ExpenseFields) => void;
   addSalary: (month: string, amount: number) => void;
 };
 
 type View =
   | { step: 'reading' }
-  | { step: 'saved'; id: string; fields: ExpenseFields }
   | { step: 'review'; reason: string; received: boolean };
 
 const today = () => {
@@ -59,13 +56,13 @@ function toFields(receipt: Receipt | null, finance: FinanceApi): ExpenseFields {
   };
 }
 
-/** Why this receipt should not be saved without asking, if at all. */
-function reviewReason(receipt: Receipt, fields: ExpenseFields, finance: FinanceApi): string | null {
+/** What to tell the user above the form. Nothing is saved until they tap Save: readers can misread digits. */
+function reviewReason(receipt: Receipt, fields: ExpenseFields, finance: FinanceApi): string {
   if (!receipt.isReceipt) return "This doesn't look like a payment receipt.";
-  if (receipt.status === 'failed') return 'This payment failed, so nothing was saved.';
-  if (receipt.status === 'pending') return 'This payment is still pending, so nothing was saved yet.';
+  if (receipt.status === 'failed') return 'This payment looks like it failed.';
+  if (receipt.status === 'pending') return 'This payment looks like it is still pending.';
   if (receipt.direction === 'received')
-    return `You received this money${receipt.payee ? ` from ${receipt.payee}` : ''}, so it wasn't saved as spending.`;
+    return `You received this money${receipt.payee ? ` from ${receipt.payee}` : ''}.`;
   if (receipt.direction !== 'paid') return "I couldn't tell whether you paid or received this.";
   if (!receipt.amount) return "I couldn't read the amount.";
   const duplicate = finance.store.expenses.some((e) =>
@@ -73,7 +70,7 @@ function reviewReason(receipt: Receipt, fields: ExpenseFields, finance: FinanceA
       ? e.notes.includes(receipt.reference)
       : e.amount === fields.amount && e.date === fields.date && e.description === fields.description,
   );
-  return duplicate ? 'This receipt looks like it was already saved.' : null;
+  return duplicate ? 'This receipt looks like it was already saved.' : 'Check the amount and details, then save.';
 }
 
 export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) {
@@ -119,15 +116,7 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
         const receipt = await readReceipt(image, financeRef.current.categories);
         if (cancelled || skipped.current) return;
         const fields = toFields(receipt, financeRef.current);
-        const reason = reviewReason(receipt, fields, financeRef.current);
-        if (reason) {
-          review(fields, reason, receipt.direction === 'received');
-          return;
-        }
-        const saved = { ...fields, description: fields.description || 'UPI payment' };
-        const id = financeRef.current.addExpense(saved);
-        setView({ step: 'saved', id, fields: saved });
-        await clearSharedImage();
+        review(fields, reviewReason(receipt, fields, financeRef.current), receipt.direction === 'received');
       } catch (err) {
         if (cancelled || skipped.current) return;
         const offline = !navigator.onLine;
@@ -179,53 +168,6 @@ export default function SharedReceiptPage({ finance }: { finance: FinanceApi }) 
           Cancel
         </button>
       </div>,
-    );
-  }
-
-  if (view.step === 'saved') {
-    const { fields, id } = view;
-    const changeCategory = (next: string) => {
-      const changed = { ...fields, category: next };
-      finance.updateExpense(id, changed);
-      setView({ step: 'saved', id, fields: changed });
-    };
-    return card(
-      <>
-        <div className="flex flex-col items-center gap-1 text-center">
-          <CheckCircle2 className="h-10 w-10 text-emerald-500" />
-          <p className="text-sm font-semibold text-muted-foreground">Expense saved</p>
-          <p className="font-display text-4xl font-bold">{money(fields.amount)}</p>
-          <p className="text-sm font-semibold">{fields.description}</p>
-          <p className="text-xs text-muted-foreground">
-            {new Date(`${fields.date}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-          </p>
-        </div>
-        <div>
-          <p className="mb-2 text-xs font-bold text-muted-foreground">Category (tap to change)</p>
-          <div className="flex flex-wrap gap-2">
-            {finance.categories.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={c === fields.category}
-                onClick={() => changeCategory(c)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-bold ${
-                  c === fields.category ? 'border-accent bg-accent text-accent-foreground' : 'border-border text-foreground'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-        <Link href="/" className={`block text-center ${primaryClass}`}>Done</Link>
-        <div className="flex gap-2">
-          <Link href={`/add-expense/${id}`} className={`block text-center ${secondaryClass}`}>Edit</Link>
-          <button type="button" className={secondaryClass} onClick={() => { finance.deleteExpense(id); setLocation('/', { replace: true }); }}>
-            Undo
-          </button>
-        </div>
-      </>,
     );
   }
 

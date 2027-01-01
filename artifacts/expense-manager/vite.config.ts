@@ -45,6 +45,27 @@ function seo(siteUrl: string | undefined): Plugin {
   };
 }
 
+// The on-phone receipt reader (Tesseract) is served from our own origin, so no
+// third-party host sees anything. Copied from node_modules; not committed.
+function ocrAssets(): Plugin {
+  const modules = path.resolve(import.meta.dirname, 'node_modules');
+  const target = path.resolve(import.meta.dirname, 'public/ocr/v7');
+  const files = [
+    'tesseract.js/dist/worker.min.js',
+    'tesseract.js-core/tesseract-core-lstm.wasm.js',
+    'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+    'tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+    '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  ];
+  return {
+    name: 'spendly-ocr-assets',
+    config() {
+      fs.mkdirSync(target, { recursive: true });
+      for (const file of files) fs.copyFileSync(path.join(modules, file), path.join(target, path.basename(file)));
+    },
+  };
+}
+
 // Serves the api/ functions under `vite dev` (Vercel serves them in production).
 function localApi(env: Record<string, string>): Plugin {
   // Make server-only keys from .env available to the handler as process.env.*
@@ -54,7 +75,7 @@ function localApi(env: Record<string, string>): Plugin {
   return {
     name: 'spendly-local-api',
     configureServer(server) {
-      for (const name of ['chat', 'receipt']) server.middlewares.use(`/api/${name}`, async (req, res) => {
+      server.middlewares.use('/api/chat', async (req, res) => {
         try {
           const chunks: Buffer[] = [];
           for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -69,7 +90,7 @@ function localApi(env: Record<string, string>): Plugin {
             headers,
             body: method === 'GET' || method === 'HEAD' ? undefined : body,
           });
-          const mod = (await server.ssrLoadModule(`/api/${name}.ts`)) as Record<string, (r: Request) => Promise<Response>>;
+          const mod = (await server.ssrLoadModule('/api/chat.ts')) as Record<string, (r: Request) => Promise<Response>>;
           const handler = mod[method];
           const response = handler ? await handler(request) : new Response('Method Not Allowed', { status: 405 });
           res.statusCode = response.status;
@@ -101,6 +122,7 @@ export default defineConfig(({ mode }) => {
     react(),
     tailwindcss(),
     seo(siteUrl),
+    ocrAssets(),
     localApi(env),
     VitePWA({
       registerType: 'autoUpdate',
@@ -183,7 +205,14 @@ export default defineConfig(({ mode }) => {
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // Large, and only needed once a receipt is shared: cached on first use instead.
+        globIgnores: ['ocr/**'],
         runtimeCaching: [
+          {
+            urlPattern: /\/ocr\/.*/i,
+            handler: 'CacheFirst',
+            options: { cacheName: 'receipt-reader', expiration: { maxEntries: 8 } },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
